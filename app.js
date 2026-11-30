@@ -72,16 +72,28 @@
     const price = (portion === 'full' ? Number(menu.full_price) : Number(menu.half_price)) * quantity;
     e.currentTarget.reset(); $('#quantity').value = 1; updateTotal();
     const status = order?.status || 'pending', id = order?.order_id || order?.id, tracking = order?.tracking_token || '';
-    let notificationNote = '';
+    $('#formMessage').className = 'form-message hidden';
+    $('#notificationNote').className = 'success-note hidden'; $('#notificationNote').textContent = '';
+    $('#successSummary').innerHTML = `${mealLabel(meal)} · ${portion === 'half' ? 'Half' : 'Full'} tiffin × ${quantity} · <b>${money(price)}</b><br>Delivery at ${meal === 'lunch' ? '12:00 PM' : '8:00 PM'} · Status: <b>${esc(statusLabel(status))}</b>${id ? `<br>Order reference: ${esc(String(id).slice(0,8).toUpperCase())}` : ''}${tracking ? `<br><span>Your private tracking code</span><code>${esc(tracking)}</code>` : ''}`;
+    const successDialog = $('#orderSuccessDialog');
+    if (!successDialog.open) successDialog.showModal();
     if (tracking) {
-      const notice = await db.functions.invoke('notify-order', { body: { event: 'new_order', tracking_token: tracking } });
-      if (notice.error || notice.data?.error) notificationNote = '<br><small>Order saved. WhatsApp could not confirm delivery of the notification; please keep your tracking code.</small>';
+      $('#trackCode').value = tracking;
+      db.functions.invoke('notify-order', { body: { event: 'new_order', tracking_token: tracking } }).then(({error, data}) => {
+        if (error || data?.error) {
+          $('#notificationNote').textContent = 'Your order is saved. WhatsApp notification could not be confirmed, so please keep the tracking code above.';
+          $('#notificationNote').classList.remove('hidden');
+        }
+      }).catch(() => {
+        $('#notificationNote').textContent = 'Your order is saved. WhatsApp notification could not be confirmed, so please keep the tracking code above.';
+        $('#notificationNote').classList.remove('hidden');
+      });
     }
-    msg.className = 'form-message';
-    msg.innerHTML = `<b>Order received — thank you, ${esc(payload.customer_name)}!</b><br>${mealLabel(meal)} · ${portion === 'half' ? 'Half' : 'Full'} tiffin × ${quantity} · ${money(price)}<br>Delivery at ${meal === 'lunch' ? '12:00 PM' : '8:00 PM'} · Status: ${esc(statusLabel(status))}${id ? `<br>Order reference: ${esc(String(id).slice(0,8).toUpperCase())}` : ''}${tracking ? `<br><b>Your private tracking code:</b> <code>${esc(tracking)}</code> — save it to check your status later.` : ''}${notificationNote}<br>We’ll contact you to confirm delivery.`;
-    if (tracking) $('#trackCode').value = tracking;
     syncPublic();
   });
+
+  ['successClose','successDone'].forEach(id => $(`#${id}`).addEventListener('click', () => $('#orderSuccessDialog').close()));
+  $('#successTrack').addEventListener('click', () => { $('#orderSuccessDialog').close(); $('#track').scrollIntoView({behavior:'smooth'}); });
 
   $('#trackForm').addEventListener('submit', async (e) => {
     e.preventDefault(); const box = $('#trackResult'), token = $('#trackCode').value.trim().toLowerCase();
