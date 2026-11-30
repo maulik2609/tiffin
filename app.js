@@ -67,7 +67,11 @@
     const payload = { customer_name: f.get('name').trim(), phone, delivery_address: f.get('address').trim(), area: f.get('area').trim(), meal, portion, quantity };
     const { data, error } = await db.rpc('place_tiffin_order', { p_customer_name: payload.customer_name, p_phone: payload.phone, p_delivery_address: payload.delivery_address, p_area: payload.area, p_meal: payload.meal, p_portion: payload.portion, p_quantity: payload.quantity, p_whatsapp_opt_in: true });
     btn.disabled = false; btn.innerHTML = 'Place my order <span>→</span>';
-    if (error) return fail(error.message.includes('CAPACITY') ? 'Sorry, today’s order capacity has been reached.' : error.message.includes('CLOSED') ? 'Registrations for this meal are closed. Please try the other meal or contact us.' : error.message.includes('UNAVAILABLE') ? 'Tiffins are not available today.' : error.message.includes('OUTSIDE_SERVICE_AREA') ? 'We deliver only within 2 km of Gotri / GMERS Hospital.' : error.message.includes('MENU_NOT_SET') ? 'Today’s menu is not saved yet. Please contact us.' : 'We could not place your order. Please check your details and try again.');
+    if (error) {
+      const detail = `${error.code || ''} ${error.message || ''}`;
+      const low = detail.toLowerCase();
+      return fail(error.message.includes('CAPACITY') ? 'Sorry, today’s order capacity has been reached.' : error.message.includes('CLOSED') ? 'Registrations for this meal are closed. Please try the other meal or contact us.' : error.message.includes('UNAVAILABLE') ? 'Tiffins are not available today.' : error.message.includes('OUTSIDE_SERVICE_AREA') ? 'We deliver only within 2 km of Gotri / GMERS Hospital.' : error.message.includes('MENU_NOT_SET') ? 'Today’s menu is not saved yet. Please contact us.' : error.message.includes('WHATSAPP_OPT_IN_REQUIRED') ? 'Please agree to WhatsApp updates to place this order.' : low.includes('pgrst202') || low.includes('place_tiffin_order') || low.includes('p_whatsapp_opt_in') ? 'Supabase order setup is out of date. Run notification-setup.sql in Supabase SQL Editor, then refresh this page.' : low.includes('permission denied') || low.includes('42501') ? 'Supabase is missing a database permission. Run the grants listed in the setup instructions.' : `Order was not saved: ${error.message}`);
+    }
     const order = Array.isArray(data) ? data[0] : data;
     const price = (portion === 'full' ? Number(menu.full_price) : Number(menu.half_price)) * quantity;
     e.currentTarget.reset(); $('#quantity').value = 1; updateTotal();

@@ -76,3 +76,5 @@ grant usage on schema public to anon, authenticated;
 grant select on public.daily_menus, public.service_settings to anon, authenticated;
 grant insert, update on public.daily_menus, public.service_settings to authenticated;
 grant select, update on public.orders to authenticated;
+
+notify pgrst, 'reload schema';
