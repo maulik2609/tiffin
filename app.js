@@ -5,6 +5,8 @@
   const configured = !!(config.supabaseUrl && config.supabaseAnonKey && window.supabase);
   const db = configured ? window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey) : null;
   const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+  const indiaPhone = (value) => { const digits = String(value || '').replace(/\D/g, ''); if (digits.length === 10) return `+91${digits}`; if (digits.length === 12 && digits.startsWith('91')) return `+${digits}`; return ''; };
+  const statusLabel = (value) => ({pending:'Pending confirmation',confirmed:'Confirmed',preparing:'Being prepared',out_for_delivery:'Out for delivery',delivered:'Delivered',cancelled:'Cancelled'}[value] || value);
   const today = new Date();
   $('#todayDate').textContent = today.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
   $('#year').textContent = today.getFullYear();
@@ -57,20 +59,40 @@
     if (settings.unavailable_today) return fail('Tiffins are not available today. Please check back another day.');
     if (!currentlyOpen(meal)) return fail(`${mealLabel(meal)} registrations are closed right now. Please choose another open meal time.`);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) return fail('Please choose a quantity from 1 to 10.');
-    if (!/^[0-9+() -]{10,18}$/.test(f.get('phone'))) return fail('Please enter a valid phone number.');
+    const phone = indiaPhone(f.get('phone'));
+    if (!phone) return fail('Please enter a valid 10-digit Indian mobile number.');
+    if (f.get('whatsapp_opt_in') !== 'on') return fail('Please agree to receive WhatsApp order updates.');
     if (!/(gotri|gotri road|gmers|gotri hospital)/i.test(f.get('area'))) return fail('We currently deliver within 2 km of Gotri / GMERS Hospital, Vadodara. Please enter an area in this delivery zone.');
     const btn = $('#submitBtn'); btn.disabled = true; btn.textContent = 'Placing your order…';
-    const payload = { customer_name: f.get('name').trim(), phone: f.get('phone').trim(), delivery_address: f.get('address').trim(), area: f.get('area').trim(), meal, portion, quantity };
-    const { data, error } = await db.rpc('place_tiffin_order', { p_customer_name: payload.customer_name, p_phone: payload.phone, p_delivery_address: payload.delivery_address, p_area: payload.area, p_meal: payload.meal, p_portion: payload.portion, p_quantity: payload.quantity });
+    const payload = { customer_name: f.get('name').trim(), phone, delivery_address: f.get('address').trim(), area: f.get('area').trim(), meal, portion, quantity };
+    const { data, error } = await db.rpc('place_tiffin_order', { p_customer_name: payload.customer_name, p_phone: payload.phone, p_delivery_address: payload.delivery_address, p_area: payload.area, p_meal: payload.meal, p_portion: payload.portion, p_quantity: payload.quantity, p_whatsapp_opt_in: true });
     btn.disabled = false; btn.innerHTML = 'Place my order <span>→</span>';
-    if (error) return fail(error.message.includes('CAPACITY') ? 'Sorry, today’s order capacity has been reached.' : error.message.includes('CLOSED') ? 'Registrations for this meal are closed. Please try the other meal or contact us.' : error.message.includes('UNAVAILABLE') ? 'Tiffins are not available today.' : 'We could not place your order. Please check your details and try again.');
+    if (error) return fail(error.message.includes('CAPACITY') ? 'Sorry, today’s order capacity has been reached.' : error.message.includes('CLOSED') ? 'Registrations for this meal are closed. Please try the other meal or contact us.' : error.message.includes('UNAVAILABLE') ? 'Tiffins are not available today.' : error.message.includes('OUTSIDE_SERVICE_AREA') ? 'We deliver only within 2 km of Gotri / GMERS Hospital.' : error.message.includes('MENU_NOT_SET') ? 'Today’s menu is not saved yet. Please contact us.' : 'We could not place your order. Please check your details and try again.');
     const order = Array.isArray(data) ? data[0] : data;
     const price = (portion === 'full' ? Number(menu.full_price) : Number(menu.half_price)) * quantity;
     e.currentTarget.reset(); $('#quantity').value = 1; updateTotal();
-    const status = order?.status || 'pending', id = order?.order_id || order?.id;
+    const status = order?.status || 'pending', id = order?.order_id || order?.id, tracking = order?.tracking_token || '';
+    let notificationNote = '';
+    if (tracking) {
+      const notice = await db.functions.invoke('notify-order', { body: { event: 'new_order', tracking_token: tracking } });
+      if (notice.error || notice.data?.error) notificationNote = '<br><small>Order saved. WhatsApp could not confirm delivery of the notification; please keep your tracking code.</small>';
+    }
     msg.className = 'form-message';
-    msg.innerHTML = `<b>Order received — thank you, ${esc(payload.customer_name)}!</b><br>${mealLabel(meal)} · ${portion === 'half' ? 'Half' : 'Full'} tiffin × ${quantity} · ${money(price)}<br>Delivery at ${meal === 'lunch' ? '12:00 PM' : '8:00 PM'} · Status: ${esc(status)}${id ? `<br>Order reference: ${esc(id)}` : ''}<br>We’ll contact you to confirm delivery.`;
+    msg.innerHTML = `<b>Order received — thank you, ${esc(payload.customer_name)}!</b><br>${mealLabel(meal)} · ${portion === 'half' ? 'Half' : 'Full'} tiffin × ${quantity} · ${money(price)}<br>Delivery at ${meal === 'lunch' ? '12:00 PM' : '8:00 PM'} · Status: ${esc(statusLabel(status))}${id ? `<br>Order reference: ${esc(String(id).slice(0,8).toUpperCase())}` : ''}${tracking ? `<br><b>Your private tracking code:</b> <code>${esc(tracking)}</code> — save it to check your status later.` : ''}${notificationNote}<br>We’ll contact you to confirm delivery.`;
+    if (tracking) $('#trackCode').value = tracking;
     syncPublic();
+  });
+
+  $('#trackForm').addEventListener('submit', async (e) => {
+    e.preventDefault(); const box = $('#trackResult'), token = $('#trackCode').value.trim().toLowerCase();
+    box.className = 'form-message hidden';
+    if (!configured) { box.textContent = 'Order tracking is not connected yet.'; box.className = 'form-message error'; return; }
+    if (!/^[a-f0-9]{48}$/.test(token)) { box.textContent = 'Enter the full private tracking code from your confirmation.'; box.className = 'form-message error'; return; }
+    const {data,error} = await db.rpc('get_order_status',{p_tracking_token:token});
+    const order = Array.isArray(data) ? data[0] : data;
+    if (error || !order) { box.textContent = 'We could not find that order. Check the tracking code and try again.'; box.className = 'form-message error'; return; }
+    box.innerHTML = `<b>Current status: ${esc(statusLabel(order.status))}</b><br>${mealLabel(order.meal)} · ${esc(order.portion)} tiffin × ${Number(order.quantity)} · ${money(order.total_price)}<br>Delivery target: ${order.meal === 'lunch' ? '12:00 PM' : '8:00 PM'}`;
+    box.className = 'form-message';
   });
 
   const dlg = $('#adminDialog'); $('#adminOpen').onclick = () => { dlg.showModal(); checkSession(); };
@@ -95,7 +117,7 @@
   $('#saveMenu').onclick=async()=>{const date=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});await saveRow('daily_menus',{menu_date:date,title:$('#editTitle').value.trim(),description:$('#editDescription').value.trim(),items:$('#editItems').value.split('\n').map(x=>x.trim()).filter(Boolean),image_url:$('#editImage').value.trim(),half_price:Number($('#editHalf').value),full_price:Number($('#editFull').value)},'menu_date','#menuSaved');};
   $('#saveToggles').onclick=async()=>await saveRow('service_settings',{id:1,unavailable_today:$('#unavailableToggle').checked,accepting_orders:$('#acceptToggle').checked},'id','#settingsSaved');
   $('#saveSettings').onclick=async()=>{let row={id:1,daily_capacity:Number($('#capacity').value)};['lunch','dinner'].forEach(x=>{row[`${x}_open`]=$(`#${x}Open`).checked;row[`${x}_start`]=$(`#${x}Start`).value;row[`${x}_end`]=$(`#${x}End`).value;});await saveRow('service_settings',row,'id','#settingsSaved');};
-  async function loadOrders(){const box=$('#ordersList');box.textContent='Loading…';try{await owner();const date=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});const {data,error}=await db.from('orders').select('*').eq('order_date',date).order('created_at',{ascending:false});if(error)throw error;const records=data||[];if(!records.length){box.textContent='No orders yet today.';return;}box.innerHTML=records.map(o=>`<div class="order-row"><div><b>${esc(o.customer_name)} · ${mealLabel(o.meal)}</b><small>${esc(o.phone)} · ${esc(o.portion)} tiffin × ${o.quantity} · ${money(o.total_price)}<br>${esc(o.delivery_address)} · ${esc(o.area)}<br><span class="status-pill">${esc(o.status)}</span></small></div><select data-order="${esc(o.id)}" aria-label="Update order status"><option ${o.status==='pending'?'selected':''}>pending</option><option ${o.status==='confirmed'?'selected':''}>confirmed</option><option ${o.status==='preparing'?'selected':''}>preparing</option><option ${o.status==='out_for_delivery'?'selected':''}>out_for_delivery</option><option ${o.status==='delivered'?'selected':''}>delivered</option><option ${o.status==='cancelled'?'selected':''}>cancelled</option></select></div>`).join('');box.querySelectorAll('select').forEach(sel=>sel.onchange=async()=>{const {error}=await db.from('orders').update({status:sel.value}).eq('id',sel.dataset.order);if(error){alert(error.message);return;}loadOrders();});}catch(e){box.textContent=e.message;}}
+  async function loadOrders(){const box=$('#ordersList');box.textContent='Loading…';try{await owner();const date=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});const {data,error}=await db.from('orders').select('*').eq('order_date',date).order('created_at',{ascending:false});if(error)throw error;const records=data||[];if(!records.length){box.textContent='No orders yet today.';return;}box.innerHTML=records.map(o=>`<div class="order-row"><div><b>${esc(o.customer_name)} · ${mealLabel(o.meal)}</b><small>${esc(o.phone)} · ${esc(o.portion)} tiffin × ${o.quantity} · ${money(o.total_price)}<br>${esc(o.delivery_address)} · ${esc(o.area)}<br><span class="status-pill">${esc(statusLabel(o.status))}</span></small></div><select data-order="${esc(o.id)}" aria-label="Update order status"><option value="pending" ${o.status==='pending'?'selected':''}>Pending</option><option value="confirmed" ${o.status==='confirmed'?'selected':''}>Confirmed</option><option value="preparing" ${o.status==='preparing'?'selected':''}>Preparing</option><option value="out_for_delivery" ${o.status==='out_for_delivery'?'selected':''}>Out for delivery</option><option value="delivered" ${o.status==='delivered'?'selected':''}>Delivered</option><option value="cancelled" ${o.status==='cancelled'?'selected':''}>Cancelled</option></select></div>`).join('');box.querySelectorAll('select').forEach(sel=>sel.onchange=async()=>{const {error}=await db.from('orders').update({status:sel.value}).eq('id',sel.dataset.order);if(error){alert(error.message);return;}const notice=await db.functions.invoke('notify-order',{body:{event:'status_update',order_id:sel.dataset.order}});if(notice.error||notice.data?.error)alert('Status saved, but WhatsApp notification could not be sent. Check WhatsApp setup and function logs.');loadOrders();});}catch(e){box.textContent=e.message;}}
   $('#refreshOrders').onclick=loadOrders;
   $$('.admin-tabs button,.tab-jump').forEach(b=>b.onclick=()=>{const tab=b.dataset.tab;$$('.admin-tabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));$$('.admin-tab').forEach(x=>x.classList.toggle('hidden',x.id!==tab));if(tab==='ordersView')loadOrders();});
 })();

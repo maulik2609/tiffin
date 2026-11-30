@@ -96,7 +96,10 @@ begin
   select * into m from daily_menus where menu_date=today_local;
   if not found then raise exception 'MENU_NOT_SET'; end if;
   price := case when p_portion='half' then m.half_price else m.full_price end;
-  select cfg.daily_capacity - coalesce(sum(quantity),0) into remaining from orders where order_date=today_local and status <> 'cancelled';
+  -- Qualify table columns because this function also returns an output named `status`.
+  select cfg.daily_capacity - coalesce(sum(o.quantity),0) into remaining
+  from public.orders as o
+  where o.order_date=today_local and o.status <> 'cancelled';
   if remaining < p_quantity then raise exception 'CAPACITY'; end if;
   insert into orders(order_date,customer_name,phone,delivery_address,area,meal,portion,quantity,unit_price,total_price)
   values(today_local,trim(p_customer_name),trim(p_phone),trim(p_delivery_address),trim(p_area),p_meal,p_portion,p_quantity,price,price*p_quantity)
