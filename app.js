@@ -1,0 +1,101 @@
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => [...document.querySelectorAll(s)];
+  const config = window.MAITRI_CONFIG || {};
+  const configured = !!(config.supabaseUrl && config.supabaseAnonKey && window.supabase);
+  const db = configured ? window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey) : null;
+  const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+  const today = new Date();
+  $('#todayDate').textContent = today.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('#year').textContent = today.getFullYear();
+  if (config.whatsappNumber) $('#whatsappLink').href = `https://wa.me/${config.whatsappNumber}?text=${encodeURIComponent("Hi Maitri Tiffin Service, I have a question about today's menu.")}`;
+
+  $('#menuToggle').addEventListener('click', () => $('#nav').classList.toggle('open'));
+  $$('#nav a').forEach(a => a.addEventListener('click', () => $('#nav').classList.remove('open')));
+  const fallback = { title: 'A wholesome Gujarati meal', description: 'Freshly made seasonal sabzi, dal, soft rotis and rice — a comforting, balanced meal that feels like home.', items: ['Seasonal sabzi', 'Dal', 'Fresh rotis', 'Steamed rice', 'Homemade accompaniment'], image_url: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=1000&q=85', half_price: 70, full_price: 100 };
+  $('#setupNotice').classList.toggle('hidden', configured);
+  let menu = { ...fallback }, settings = { unavailable_today: false, accepting_orders: true, lunch_open: true, lunch_start: '07:00', lunch_end: '10:30', dinner_open: true, dinner_start: '14:00', dinner_end: '18:30', daily_capacity: 40, used_capacity: 0 };
+  const mealLabel = m => m === 'lunch' ? 'Lunch' : 'Dinner';
+  const currentlyOpen = (meal) => {
+    const isLunch = meal === 'lunch', open = isLunch ? settings.lunch_open : settings.dinner_open;
+    const start = isLunch ? settings.lunch_start : settings.dinner_start, end = isLunch ? settings.lunch_end : settings.dinner_end;
+    const hm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+    return !!(settings.accepting_orders && !settings.unavailable_today && open && hm >= start && hm <= end && settings.used_capacity < settings.daily_capacity);
+  };
+  const render = () => {
+    $('#menuTitle').textContent = menu.title || fallback.title;
+    $('#menuDescription').textContent = menu.description || '';
+    $('#menuImage').src = menu.image_url || fallback.image_url;
+    $('#menuItems').innerHTML = (menu.items || []).map(x => `<span>${esc(x)}</span>`).join('');
+    $$('.price-pair b').forEach((el, i) => el.textContent = money(i ? menu.full_price : menu.half_price));
+    $('#unavailableBanner').classList.toggle('hidden', !settings.unavailable_today);
+    $('#formUnavailable').classList.toggle('hidden', !settings.unavailable_today);
+    ['lunch', 'dinner'].forEach(m => { const open = currentlyOpen(m); const el = $(`#${m}State`); el.textContent = open ? 'Taking orders' : 'Closed'; el.classList.toggle('closed', !open); });
+  };
+  function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  let localOrders = JSON.parse(localStorage.getItem('maitriOrders') || '[]');
+  const syncPublic = async () => {
+    if (!db) { render(); return; }
+    const [m, s, c] = await Promise.all([db.from('daily_menus').select('*').eq('menu_date', new Date().toLocaleDateString('en-CA', {timeZone:'Asia/Kolkata'})).maybeSingle(), db.from('service_settings').select('*').eq('id', 1).maybeSingle(), db.rpc('get_remaining_capacity')]);
+    if (m.data) menu = m.data;
+    if (s.data) settings = {...settings, ...s.data};
+    if (c.data !== null && !c.error) settings.used_capacity = Math.max(0, Number(settings.daily_capacity || 0) - Number(c.data));
+    render();
+  };
+  syncPublic();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncPublic(); });
+  setInterval(syncPublic, 60000);
+  const getSelectedPrice = () => document.querySelector('[name=portion]:checked')?.value === 'full' ? Number(menu.full_price) : Number(menu.half_price);
+  const updateTotal = () => { const q = Math.max(1, Number($('#quantity').value || 1)); $('#total').textContent = money(q * getSelectedPrice()); };
+  $$('[name=portion], #quantity').forEach(el => el.addEventListener('input', updateTotal));
+  $('#orderForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget), meal = f.get('meal'), portion = f.get('portion'), quantity = Number(f.get('quantity'));
+    const msg = $('#formMessage'); msg.className = 'form-message hidden';
+    const fail = text => { msg.textContent = text; msg.className = 'form-message error'; };
+    if (!configured) return fail('Online ordering is not connected yet. Please contact us on WhatsApp to place an order.');
+    if (settings.unavailable_today) return fail('Tiffins are not available today. Please check back another day.');
+    if (!currentlyOpen(meal)) return fail(`${mealLabel(meal)} registrations are closed right now. Please choose another open meal time.`);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) return fail('Please choose a quantity from 1 to 10.');
+    if (!/^[0-9+() -]{10,18}$/.test(f.get('phone'))) return fail('Please enter a valid phone number.');
+    if (!/(gotri|gotri road|gmers|gotri hospital)/i.test(f.get('area'))) return fail('We currently deliver within 2 km of Gotri / GMERS Hospital, Vadodara. Please enter an area in this delivery zone.');
+    const btn = $('#submitBtn'); btn.disabled = true; btn.textContent = 'Placing your order…';
+    const payload = { customer_name: f.get('name').trim(), phone: f.get('phone').trim(), delivery_address: f.get('address').trim(), area: f.get('area').trim(), meal, portion, quantity };
+    const { data, error } = await db.rpc('place_tiffin_order', { p_customer_name: payload.customer_name, p_phone: payload.phone, p_delivery_address: payload.delivery_address, p_area: payload.area, p_meal: payload.meal, p_portion: payload.portion, p_quantity: payload.quantity });
+    btn.disabled = false; btn.innerHTML = 'Place my order <span>→</span>';
+    if (error) return fail(error.message.includes('CAPACITY') ? 'Sorry, today’s order capacity has been reached.' : error.message.includes('CLOSED') ? 'Registrations for this meal are closed. Please try the other meal or contact us.' : error.message.includes('UNAVAILABLE') ? 'Tiffins are not available today.' : 'We could not place your order. Please check your details and try again.');
+    const order = Array.isArray(data) ? data[0] : data;
+    const price = (portion === 'full' ? Number(menu.full_price) : Number(menu.half_price)) * quantity;
+    e.currentTarget.reset(); $('#quantity').value = 1; updateTotal();
+    const status = order?.status || 'pending', id = order?.order_id || order?.id;
+    msg.className = 'form-message';
+    msg.innerHTML = `<b>Order received — thank you, ${esc(payload.customer_name)}!</b><br>${mealLabel(meal)} · ${portion === 'half' ? 'Half' : 'Full'} tiffin × ${quantity} · ${money(price)}<br>Delivery at ${meal === 'lunch' ? '12:00 PM' : '8:00 PM'} · Status: ${esc(status)}${id ? `<br>Order reference: ${esc(id)}` : ''}<br>We’ll contact you to confirm delivery.`;
+    syncPublic();
+  });
+
+  const dlg = $('#adminDialog'); $('#adminOpen').onclick = () => { dlg.showModal(); checkSession(); };
+  const errorText = (el, text) => { el.textContent = text; el.className = 'form-message error'; };
+  async function checkSession() { if (!db) return; const {data} = await db.auth.getSession(); if (data.session) showPanel(); }
+  const owner = async () => { if (!db) throw Error('Supabase is not configured. Add the project URL and public anon key to config.js.'); const {data:{session}} = await db.auth.getSession(); if (!session) throw Error('Please sign in first.'); return session; };
+  $('#loginBtn').onclick = async e => { e.preventDefault(); const box = $('#loginError'); box.className = 'form-message hidden'; if (!db) return errorText(box, 'Add your Supabase project URL and anon key to config.js first.'); const {error} = await db.auth.signInWithPassword({email:$('#adminEmail').value, password:$('#adminPassword').value}); if (error) return errorText(box, error.message); await showPanel(); };
+  $('#logoutBtn').onclick = async () => { await db.auth.signOut(); $('#adminPanel').classList.add('hidden'); $('#adminLogin').classList.remove('hidden'); };
+  async function showPanel() { $('#adminLogin').classList.add('hidden'); $('#adminPanel').classList.remove('hidden'); await Promise.all([loadAdminData(),loadOrders()]); }
+  async function loadAdminData() {
+    const date = new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+    const [m,s,remaining] = await Promise.all([db.from('daily_menus').select('*').eq('menu_date',date).maybeSingle(),db.from('service_settings').select('*').eq('id',1).maybeSingle(),db.rpc('get_remaining_capacity')]);
+    if (m.data) menu = m.data; if (s.data) settings = {...settings,...s.data};
+    if (remaining.data !== null && !remaining.error) settings.used_capacity = Math.max(0,Number(settings.daily_capacity||0)-Number(remaining.data));
+    $('#unavailableToggle').checked=!!settings.unavailable_today; $('#acceptToggle').checked=!!settings.accepting_orders;
+    $('#editTitle').value=menu.title||'';$('#editDescription').value=menu.description||'';$('#editItems').value=(menu.items||[]).join('\n');$('#editImage').value=menu.image_url||'';$('#editHalf').value=menu.half_price||70;$('#editFull').value=menu.full_price||100;
+    ['lunch','dinner'].forEach(x=>{$(`#${x}Open`).checked=!!settings[`${x}_open`];$(`#${x}Start`).value=settings[`${x}_start`]||'';$(`#${x}End`).value=settings[`${x}_end`]||'';});$('#capacity').value=settings.daily_capacity||40;
+    $('#stats').innerHTML=`<div class="stat-card"><small>ORDERS TODAY</small><b>${settings.used_capacity||0}</b></div><div class="stat-card"><small>REMAINING CAPACITY</small><b>${Math.max(0,(settings.daily_capacity||0)-(settings.used_capacity||0))}</b></div><div class="stat-card"><small>DAILY CAPACITY</small><b>${settings.daily_capacity||0}</b></div>`;
+    render();
+  }
+  async function saveRow(table, row, conflict, el) { const box=$(el); box.className='form-message hidden'; try { await owner(); const {error}=await db.from(table).upsert(row,{onConflict:conflict}); if(error) throw error; box.textContent='Saved successfully.';box.className='form-message'; await loadAdminData();syncPublic(); } catch(e) { errorText(box,e.message); } }
+  $('#saveMenu').onclick=async()=>{const date=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});await saveRow('daily_menus',{menu_date:date,title:$('#editTitle').value.trim(),description:$('#editDescription').value.trim(),items:$('#editItems').value.split('\n').map(x=>x.trim()).filter(Boolean),image_url:$('#editImage').value.trim(),half_price:Number($('#editHalf').value),full_price:Number($('#editFull').value)},'menu_date','#menuSaved');};
+  $('#saveToggles').onclick=async()=>await saveRow('service_settings',{id:1,unavailable_today:$('#unavailableToggle').checked,accepting_orders:$('#acceptToggle').checked},'id','#settingsSaved');
+  $('#saveSettings').onclick=async()=>{let row={id:1,daily_capacity:Number($('#capacity').value)};['lunch','dinner'].forEach(x=>{row[`${x}_open`]=$(`#${x}Open`).checked;row[`${x}_start`]=$(`#${x}Start`).value;row[`${x}_end`]=$(`#${x}End`).value;});await saveRow('service_settings',row,'id','#settingsSaved');};
+  async function loadOrders(){const box=$('#ordersList');box.textContent='Loading…';try{await owner();const date=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});const {data,error}=await db.from('orders').select('*').eq('order_date',date).order('created_at',{ascending:false});if(error)throw error;const records=data||[];if(!records.length){box.textContent='No orders yet today.';return;}box.innerHTML=records.map(o=>`<div class="order-row"><div><b>${esc(o.customer_name)} · ${mealLabel(o.meal)}</b><small>${esc(o.phone)} · ${esc(o.portion)} tiffin × ${o.quantity} · ${money(o.total_price)}<br>${esc(o.delivery_address)} · ${esc(o.area)}<br><span class="status-pill">${esc(o.status)}</span></small></div><select data-order="${esc(o.id)}" aria-label="Update order status"><option ${o.status==='pending'?'selected':''}>pending</option><option ${o.status==='confirmed'?'selected':''}>confirmed</option><option ${o.status==='preparing'?'selected':''}>preparing</option><option ${o.status==='out_for_delivery'?'selected':''}>out_for_delivery</option><option ${o.status==='delivered'?'selected':''}>delivered</option><option ${o.status==='cancelled'?'selected':''}>cancelled</option></select></div>`).join('');box.querySelectorAll('select').forEach(sel=>sel.onchange=async()=>{const {error}=await db.from('orders').update({status:sel.value}).eq('id',sel.dataset.order);if(error){alert(error.message);return;}loadOrders();});}catch(e){box.textContent=e.message;}}
+  $('#refreshOrders').onclick=loadOrders;
+  $$('.admin-tabs button,.tab-jump').forEach(b=>b.onclick=()=>{const tab=b.dataset.tab;$$('.admin-tabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));$$('.admin-tab').forEach(x=>x.classList.toggle('hidden',x.id!==tab));if(tab==='ordersView')loadOrders();});
+})();
