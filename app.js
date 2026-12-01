@@ -82,25 +82,16 @@
     }
     const order = Array.isArray(data) ? data[0] : data;
     if (!order?.order_id && !order?.id) return fail('Supabase did not confirm the order was saved. Please check with Maitri before trying again.');
+    window.alert('✅ ORDER SUCCESSFULLY PLACED');
     e.currentTarget.reset(); $('#quantity').value = 1; updateTotal();
     const tracking = order?.tracking_token || '';
     $('#formMessage').className = 'form-message hidden';
-    const successDialog = $('#orderSuccessDialog');
-    try {
-      if (!successDialog.open) {
-        if (typeof successDialog.showModal === 'function') successDialog.showModal();
-        else window.alert('✓ ORDER SUCCESSFULLY PLACED');
-      }
-    } catch {
-      window.alert('✓ ORDER SUCCESSFULLY PLACED');
-    }
     if (tracking) {
       db.functions.invoke('notify-order', { body: { event: 'new_order', tracking_token: tracking } }).catch(() => {});
     }
     syncPublic();
   });
 
-  $('#successClose').addEventListener('click', () => $('#orderSuccessDialog').close());
 
   const dlg = $('#adminDialog'); $('#adminOpen').onclick = () => { dlg.showModal(); checkSession(); };
   const errorText = (el, text) => { el.textContent = text; el.className = 'form-message error'; };
