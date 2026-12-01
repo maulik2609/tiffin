@@ -19,7 +19,7 @@ Food photos are loaded from Unsplash and Google Fonts are loaded from Google Fon
 
 ## Order tracking and WhatsApp notifications
 
-This feature needs one extra database migration and a WhatsApp Business Cloud API account. Run `notification-setup.sql` in SQL Editor **after** the base schema. It replaces the previous order RPC, adds a private random tracking token, a customer status lookup RPC, and an idempotency log. The customer can paste the token from the confirmation into “Track your tiffin”; the lookup returns status and meal details only, never name, phone or address.
+This feature needs one extra database migration and a WhatsApp Business Cloud API account. Run `notification-setup.sql` in SQL Editor **after** the base schema. It replaces the previous order RPC, adds a private random tracking token, customer status lookup RPCs, and an idempotency log. A customer can track with the private token, or with the full order UUID plus the phone number on the order. Lookups return status and meal details only, never name, phone or address.
 
 The order form asks customers to consent to WhatsApp updates and records the consent time. Phone numbers are normalized to India `+91`. On order placement the site calls the `notify-order` Edge Function, which sends a template message to the owner and opted-in customer. When the owner changes an order status in the dashboard, it sends a status update to the customer, including cancellation. These are provider messages, not browser notifications.
 

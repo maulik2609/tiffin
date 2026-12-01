@@ -72,6 +72,20 @@ $$;
 revoke all on function public.get_order_status(text) from public;
 grant execute on function public.get_order_status(text) to anon, authenticated;
 
+-- Allows legacy orders to be tracked with their full UUID reference plus the
+-- phone number on the order. Only status and meal details are returned.
+create or replace function public.get_order_status_by_reference(p_order_id uuid, p_phone text)
+returns table(status text, meal text, portion text, quantity integer, total_price integer)
+language sql stable security definer set search_path=public as $$
+  select o.status,o.meal,o.portion,o.quantity,o.total_price
+  from public.orders as o
+  where o.id=p_order_id
+    and regexp_replace(o.phone,'[^0-9]','','g') = regexp_replace(coalesce(p_phone,''),'[^0-9]','','g')
+  limit 1
+$$;
+revoke all on function public.get_order_status_by_reference(uuid,text) from public;
+grant execute on function public.get_order_status_by_reference(uuid,text) to anon, authenticated;
+
 grant usage on schema public to anon, authenticated;
 grant select on public.daily_menus, public.service_settings to anon, authenticated;
 grant insert, update on public.daily_menus, public.service_settings to authenticated;
