@@ -125,7 +125,12 @@
     } else { box.textContent = 'Enter the tracking code, or the full order reference and phone number.'; box.className = 'form-message error'; return; }
     const {data,error} = result;
     const order = Array.isArray(data) ? data[0] : data;
-    if (error || !order) { box.textContent = 'We could not find that order. Check the tracking code and try again.'; box.className = 'form-message error'; return; }
+    if (error) {
+      const detail = `${error.code || ''} ${error.message || ''}`.toLowerCase();
+      box.textContent = detail.includes('pgrst202') || detail.includes('get_order_status_by_reference') ? 'This tracking feature is not installed in Supabase yet. Run the latest notification-setup.sql, then refresh.' : detail.includes('permission denied') || detail.includes('42501') ? 'Supabase is missing permission for order tracking. Re-run the latest notification-setup.sql.' : `Tracking lookup failed: ${error.message}`;
+      box.className = 'form-message error'; return;
+    }
+    if (!order) { box.textContent = 'Order reference and phone number do not match. Use the full reference and the exact phone number entered for that order.'; box.className = 'form-message error'; return; }
     box.innerHTML = `<b>Current status: ${esc(statusLabel(order.status))}</b><br>${mealLabel(order.meal)} · ${esc(order.portion)} tiffin × ${Number(order.quantity)} · ${money(order.total_price)}<br>Delivery target: ${order.meal === 'lunch' ? '12:00 PM' : '8:00 PM'}`;
     box.className = 'form-message';
   });
