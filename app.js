@@ -65,7 +65,16 @@
     if (!/(gotri|gotri road|gmers|gotri hospital)/i.test(f.get('area'))) return fail('We currently deliver within 2 km of Gotri / GMERS Hospital, Vadodara. Please enter an area in this delivery zone.');
     const btn = $('#submitBtn'); btn.disabled = true; btn.textContent = 'Placing your order…';
     const payload = { customer_name: f.get('name').trim(), phone, delivery_address: f.get('address').trim(), area: f.get('area').trim(), meal, portion, quantity };
-    const { data, error } = await db.rpc('place_tiffin_order', { p_customer_name: payload.customer_name, p_phone: payload.phone, p_delivery_address: payload.delivery_address, p_area: payload.area, p_meal: payload.meal, p_portion: payload.portion, p_quantity: payload.quantity, p_whatsapp_opt_in: true });
+    let { data, error } = await db.rpc('place_tiffin_order', { p_customer_name: payload.customer_name, p_phone: payload.phone, p_delivery_address: payload.delivery_address, p_area: payload.area, p_meal: payload.meal, p_portion: payload.portion, p_quantity: payload.quantity, p_whatsapp_opt_in: true });
+    let legacyOrderMode = false;
+    if (error) {
+      const detail = `${error.code || ''} ${error.message || ''}`.toLowerCase();
+      const oldRpcLikely = detail.includes('pgrst202') || detail.includes('p_whatsapp_opt_in') || (detail.includes('place_tiffin_order') && detail.includes('schema cache'));
+      if (oldRpcLikely) {
+        const legacy = await db.rpc('place_tiffin_order', { p_customer_name: payload.customer_name, p_phone: payload.phone, p_delivery_address: payload.delivery_address, p_area: payload.area, p_meal: payload.meal, p_portion: payload.portion, p_quantity: payload.quantity });
+        data = legacy.data; error = legacy.error; legacyOrderMode = !legacy.error;
+      }
+    }
     btn.disabled = false; btn.innerHTML = 'Place my order <span>→</span>';
     if (error) {
       const detail = `${error.code || ''} ${error.message || ''}`;
@@ -81,6 +90,10 @@
     $('#successSummary').innerHTML = `${mealLabel(meal)} · ${portion === 'half' ? 'Half' : 'Full'} tiffin × ${quantity} · <b>${money(price)}</b><br>Delivery at ${meal === 'lunch' ? '12:00 PM' : '8:00 PM'} · Status: <b>${esc(statusLabel(status))}</b>${id ? `<br>Order reference: ${esc(String(id).slice(0,8).toUpperCase())}` : ''}${tracking ? `<br><span>Your private tracking code</span><code>${esc(tracking)}</code>` : ''}`;
     const successDialog = $('#orderSuccessDialog');
     if (!successDialog.open) successDialog.showModal();
+    if (legacyOrderMode) {
+      $('#notificationNote').textContent = 'Your order is saved. Tracking codes and WhatsApp status updates will be available after the Supabase migration is run.';
+      $('#notificationNote').classList.remove('hidden');
+    }
     if (tracking) {
       $('#trackCode').value = tracking;
       db.functions.invoke('notify-order', { body: { event: 'new_order', tracking_token: tracking } }).then(({error, data}) => {
