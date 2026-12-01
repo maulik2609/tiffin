@@ -75,19 +75,19 @@ Deno.serve(async (req) => {
       return respond({ error: "WhatsApp Cloud API secrets are not configured" }, 500);
     }
 
-    const shortRef = String(order.id).slice(0, 8).toUpperCase();
-    const params = [
-      String(order.customer_name), shortRef, statusKey.replaceAll("_", " "), mealLabel(order.meal),
+    const params = (showCustomerCode: boolean) => [
+      String(order.customer_name), showCustomerCode ? String(order.tracking_token).slice(0, 12).toUpperCase() : "New order",
+      statusKey.replaceAll("_", " "), mealLabel(order.meal),
       portionLabel(order.portion, Number(order.quantity)), String(order.total_price),
-      order.meal === "lunch" ? "12:00 PM" : "8:00 PM", String(order.tracking_token).slice(0, 12).toUpperCase(),
+      order.meal === "lunch" ? "12:00 PM" : "8:00 PM", showCustomerCode ? String(order.tracking_token).slice(0, 12).toUpperCase() : "—",
     ].map((text) => ({ type: "text", text }));
-    const send = async (to: string) => {
+    const send = async (to: string, showCustomerCode: boolean) => {
       const response = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
         method: "POST",
         headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           messaging_product: "whatsapp", recipient_type: "individual", to,
-          type: "template", template: { name: template, language: { code: language }, components: [{ type: "body", parameters: params }] },
+          type: "template", template: { name: template, language: { code: language }, components: [{ type: "body", parameters: params(showCustomerCode) }] },
         }),
       });
       const result = await response.json().catch(() => ({}));
@@ -99,7 +99,7 @@ Deno.serve(async (req) => {
       ...(sendOwner ? [{ kind: "owner", number: ownerTo }] : []),
       ...(sendCustomer ? [{ kind: "customer", number: customerTo }] : []),
     ];
-    const results = await Promise.allSettled(targets.map((target) => send(target.number)));
+    const results = await Promise.allSettled(targets.map((target) => send(target.number, target.kind === "customer")));
     const failures = results.map((result, i) => result.status === "rejected" ? `${targets[i].kind}: ${String(result.reason).slice(0, 300)}` : "").filter(Boolean);
     const outcome = failures.length ? "failed" : "sent";
     await admin.from("notification_events").update({ outcome, error_message: failures.length ? failures.join("; ") : null }).eq("event_key", eventKey);
