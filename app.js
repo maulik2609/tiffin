@@ -87,11 +87,20 @@
     const status = order?.status || 'pending', id = order?.order_id || order?.id, tracking = order?.tracking_token || '';
     const shortCodeRaw = String(tracking || id || '').replace(/[^a-f0-9]/gi, '').slice(0,12).toUpperCase();
     const shortCode = shortCodeRaw.match(/.{1,4}/g)?.join('-') || '';
-    $('#formMessage').className = 'form-message hidden';
+    $('#formMessage').className = 'form-message';
     $('#notificationNote').className = 'success-note hidden'; $('#notificationNote').textContent = '';
-    $('#successSummary').innerHTML = `${mealLabel(meal)} · ${portion === 'half' ? 'Half' : 'Full'} tiffin × ${quantity} · <b>${money(price)}</b><br>Delivery at ${meal === 'lunch' ? '12:00 PM' : '8:00 PM'} · Status: <b>${esc(statusLabel(status))}</b><span>Your short order code</span><code id="successShortCode">${esc(shortCode)}</code><button type="button" id="copyOrderCode" class="copy-order-code">Copy code</button><small id="copyCodeNote" class="copy-code-note" aria-live="polite"></small>`;
+    const successDetails = `${mealLabel(meal)} · ${portion === 'half' ? 'Half' : 'Full'} tiffin × ${quantity} · <b>${money(price)}</b><br>Delivery at ${meal === 'lunch' ? '12:00 PM' : '8:00 PM'} · Status: <b>${esc(statusLabel(status))}</b><span>Your short order code</span><code id="successShortCode">${esc(shortCode)}</code><button type="button" id="copyOrderCode" class="copy-order-code">Copy code</button><small id="copyCodeNote" class="copy-code-note" aria-live="polite"></small>`;
+    $('#successSummary').innerHTML = successDetails;
+    $('#formMessage').innerHTML = `<b>✓ Order Successfully Placed!</b><br>Your order code is <b>${esc(shortCode)}</b>. Save it to track your order.`;
     const successDialog = $('#orderSuccessDialog');
-    if (!successDialog.open) successDialog.showModal();
+    try {
+      if (!successDialog.open) {
+        if (typeof successDialog.showModal === 'function') successDialog.showModal();
+        else window.alert(`✓ Order Successfully Placed!\n${mealLabel(meal)} · ${portion === 'half' ? 'Half' : 'Full'} tiffin × ${quantity} · ${money(price)}\nOrder code: ${shortCode}`);
+      }
+    } catch {
+      window.alert(`✓ Order Successfully Placed!\n${mealLabel(meal)} · ${portion === 'half' ? 'Half' : 'Full'} tiffin × ${quantity} · ${money(price)}\nOrder code: ${shortCode}`);
+    }
     $('#trackCode').value = shortCode;
     $('#trackPhone').value = payload.phone;
     $('#copyOrderCode').onclick = async () => { try { await navigator.clipboard.writeText(shortCode); $('#copyCodeNote').textContent = 'Copied'; } catch { $('#copyCodeNote').textContent = 'Select and copy the code above'; } };
