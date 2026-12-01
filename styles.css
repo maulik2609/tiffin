@@ -7,3 +7,4 @@
 .orders-list .order-row code{font-size:8px;overflow-wrap:anywhere;color:#536c54}
 .copy-order-code{border:1px solid #dbe3d4;background:#fffdf8;color:#254d39;border-radius:3px;padding:6px 10px;margin:9px 0 0;font:600 9px "DM Sans",sans-serif;cursor:pointer}.copy-order-code:hover{background:#e9f0e4}.copy-code-note{display:block;font-size:8px;color:#53724c}
 .brand-mark{background:transparent url("maitri-logo.svg") center/contain no-repeat;color:transparent;font-size:0}.footer-brand .brand-mark{background-color:transparent}
+@media(max-width:650px){small{font-size:11px!important}label,legend,.eyebrow,.trust-inner,.date-pill,.meal-badge,.photo-tag,.meal-included,.menu-items,.label-hint,.window-status,.fine-print,.form-terms,.secure-mark,.footer-inner>span,.admin-link,.admin-help,.email-link,.steps p{font-size:11px!important}}
