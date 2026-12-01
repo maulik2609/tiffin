@@ -6,3 +6,4 @@
 .track-phone-label{display:block;margin-top:10px}.track-phone-label span{color:#8a9185;font-size:9px;font-weight:400}
 .orders-list .order-row code{font-size:8px;overflow-wrap:anywhere;color:#536c54}
 .copy-order-code{border:1px solid #dbe3d4;background:#fffdf8;color:#254d39;border-radius:3px;padding:6px 10px;margin:9px 0 0;font:600 9px "DM Sans",sans-serif;cursor:pointer}.copy-order-code:hover{background:#e9f0e4}.copy-code-note{display:block;font-size:8px;color:#53724c}
+.brand-mark{background:transparent url("maitri-logo.svg") center/contain no-repeat;color:transparent;font-size:0}.footer-brand .brand-mark{background-color:transparent}
