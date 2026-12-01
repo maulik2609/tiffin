@@ -66,13 +66,12 @@
     const btn = $('#submitBtn'); btn.disabled = true; btn.textContent = 'Placing your order…';
     const payload = { customer_name: f.get('name').trim(), phone, delivery_address: f.get('address').trim(), area: f.get('area').trim(), meal, portion, quantity };
     let { data, error } = await db.rpc('place_tiffin_order', { p_customer_name: payload.customer_name, p_phone: payload.phone, p_delivery_address: payload.delivery_address, p_area: payload.area, p_meal: payload.meal, p_portion: payload.portion, p_quantity: payload.quantity, p_whatsapp_opt_in: true });
-    let legacyOrderMode = false;
     if (error) {
       const detail = `${error.code || ''} ${error.message || ''}`.toLowerCase();
       const oldRpcLikely = detail.includes('pgrst202') || detail.includes('p_whatsapp_opt_in') || (detail.includes('place_tiffin_order') && detail.includes('schema cache'));
       if (oldRpcLikely) {
         const legacy = await db.rpc('place_tiffin_order', { p_customer_name: payload.customer_name, p_phone: payload.phone, p_delivery_address: payload.delivery_address, p_area: payload.area, p_meal: payload.meal, p_portion: payload.portion, p_quantity: payload.quantity });
-        data = legacy.data; error = legacy.error; legacyOrderMode = !legacy.error;
+        data = legacy.data; error = legacy.error;
       }
     }
     btn.disabled = false; btn.innerHTML = 'Place my order <span>→</span>';
@@ -82,74 +81,26 @@
       return fail(error.message.includes('CAPACITY') ? 'Sorry, today’s order capacity has been reached.' : error.message.includes('CLOSED') ? 'Registrations for this meal are closed. Please try the other meal or contact us.' : error.message.includes('UNAVAILABLE') ? 'Tiffins are not available today.' : error.message.includes('OUTSIDE_SERVICE_AREA') ? 'We deliver only within 2 km of Gotri / GMERS Hospital.' : error.message.includes('MENU_NOT_SET') ? 'Today’s menu is not saved yet. Please contact us.' : error.message.includes('WHATSAPP_OPT_IN_REQUIRED') ? 'Please agree to WhatsApp updates to place this order.' : low.includes('pgrst202') || low.includes('place_tiffin_order') || low.includes('p_whatsapp_opt_in') ? 'Supabase order setup is out of date. Run notification-setup.sql in Supabase SQL Editor, then refresh this page.' : low.includes('permission denied') || low.includes('42501') ? 'Supabase is missing a database permission. Run the grants listed in the setup instructions.' : `Order was not saved: ${error.message}`);
     }
     const order = Array.isArray(data) ? data[0] : data;
-    const price = (portion === 'full' ? Number(menu.full_price) : Number(menu.half_price)) * quantity;
+    if (!order?.order_id && !order?.id) return fail('Supabase did not confirm the order was saved. Please check with Maitri before trying again.');
     e.currentTarget.reset(); $('#quantity').value = 1; updateTotal();
-    const status = order?.status || 'pending', id = order?.order_id || order?.id, tracking = order?.tracking_token || '';
-    const shortCodeRaw = String(tracking || id || '').replace(/[^a-f0-9]/gi, '').slice(0,12).toUpperCase();
-    const shortCode = shortCodeRaw.match(/.{1,4}/g)?.join('-') || '';
-    $('#formMessage').className = 'form-message';
-    $('#notificationNote').className = 'success-note hidden'; $('#notificationNote').textContent = '';
-    const successDetails = `${mealLabel(meal)} · ${portion === 'half' ? 'Half' : 'Full'} tiffin × ${quantity} · <b>${money(price)}</b><br>Delivery at ${meal === 'lunch' ? '12:00 PM' : '8:00 PM'} · Status: <b>${esc(statusLabel(status))}</b><span>Your short order code</span><code id="successShortCode">${esc(shortCode)}</code><button type="button" id="copyOrderCode" class="copy-order-code">Copy code</button><small id="copyCodeNote" class="copy-code-note" aria-live="polite"></small>`;
-    $('#successSummary').innerHTML = successDetails;
-    $('#formMessage').innerHTML = `<b>✓ Order Successfully Placed!</b><br>Your order code is <b>${esc(shortCode)}</b>. Save it to track your order.`;
+    const tracking = order?.tracking_token || '';
+    $('#formMessage').className = 'form-message hidden';
     const successDialog = $('#orderSuccessDialog');
     try {
       if (!successDialog.open) {
         if (typeof successDialog.showModal === 'function') successDialog.showModal();
-        else window.alert(`✓ Order Successfully Placed!\n${mealLabel(meal)} · ${portion === 'half' ? 'Half' : 'Full'} tiffin × ${quantity} · ${money(price)}\nOrder code: ${shortCode}`);
+        else window.alert('✓ ORDER SUCCESSFULLY PLACED');
       }
     } catch {
-      window.alert(`✓ Order Successfully Placed!\n${mealLabel(meal)} · ${portion === 'half' ? 'Half' : 'Full'} tiffin × ${quantity} · ${money(price)}\nOrder code: ${shortCode}`);
-    }
-    $('#trackCode').value = shortCode;
-    $('#trackPhone').value = payload.phone;
-    $('#copyOrderCode').onclick = async () => { try { await navigator.clipboard.writeText(shortCode); $('#copyCodeNote').textContent = 'Copied'; } catch { $('#copyCodeNote').textContent = 'Select and copy the code above'; } };
-    if (legacyOrderMode) {
-      $('#notificationNote').textContent = 'Your order is saved. Run the Supabase tracking migration before using this code to check status.';
-      $('#notificationNote').classList.remove('hidden');
+      window.alert('✓ ORDER SUCCESSFULLY PLACED');
     }
     if (tracking) {
-      db.functions.invoke('notify-order', { body: { event: 'new_order', tracking_token: tracking } }).then(({error, data}) => {
-        if (error || data?.error) {
-          $('#notificationNote').textContent = 'Your order is saved. WhatsApp notification could not be confirmed, so please keep the tracking code above.';
-          $('#notificationNote').classList.remove('hidden');
-        }
-      }).catch(() => {
-        $('#notificationNote').textContent = 'Your order is saved. WhatsApp notification could not be confirmed, so please keep the tracking code above.';
-        $('#notificationNote').classList.remove('hidden');
-      });
+      db.functions.invoke('notify-order', { body: { event: 'new_order', tracking_token: tracking } }).catch(() => {});
     }
     syncPublic();
   });
 
-  ['successClose','successDone'].forEach(id => $(`#${id}`).addEventListener('click', () => $('#orderSuccessDialog').close()));
-  $('#successTrack').addEventListener('click', () => { $('#orderSuccessDialog').close(); $('#track').scrollIntoView({behavior:'smooth'}); });
-
-  $('#trackForm').addEventListener('submit', async (e) => {
-    e.preventDefault(); const box = $('#trackResult'), token = $('#trackCode').value.trim().toLowerCase(), referencePhone = indiaPhone($('#trackPhone').value);
-    box.className = 'form-message hidden';
-    if (!configured) { box.textContent = 'Order tracking is not connected yet.'; box.className = 'form-message error'; return; }
-    let result;
-    if (/^(?:[a-f0-9]{32}|[a-f0-9]{48})$/.test(token)) {
-      result = await db.rpc('get_order_status',{p_tracking_token:token});
-    } else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token)) {
-      if (!referencePhone) { box.textContent = 'Enter the 10-digit phone number used for this order too.'; box.className = 'form-message error'; return; }
-      result = await db.rpc('get_order_status_by_reference',{p_order_id:token,p_phone:referencePhone});
-    } else if (/^[a-f0-9]{12}$/.test(token.replace(/-/g,''))) {
-      if (!referencePhone) { box.textContent = 'Enter the 10-digit phone number used for this order too.'; box.className = 'form-message error'; return; }
-      result = await db.rpc('get_order_status_by_code',{p_code:token.replace(/-/g,''),p_phone:referencePhone});
-    } else { box.textContent = 'Enter the tracking code, or the full order reference and phone number.'; box.className = 'form-message error'; return; }
-    const {data,error} = result;
-    const order = Array.isArray(data) ? data[0] : data;
-    if (error) {
-      const detail = `${error.code || ''} ${error.message || ''}`.toLowerCase();
-      box.textContent = detail.includes('pgrst202') || detail.includes('get_order_status_by_reference') || detail.includes('get_order_status_by_code') ? 'This tracking feature is not installed in Supabase yet. Run the latest notification-setup.sql, then refresh.' : detail.includes('permission denied') || detail.includes('42501') ? 'Supabase is missing permission for order tracking. Re-run the latest notification-setup.sql.' : `Tracking lookup failed: ${error.message}`;
-      box.className = 'form-message error'; return;
-    }
-    if (!order) { box.textContent = 'Order reference and phone number do not match. Use the full reference and the exact phone number entered for that order.'; box.className = 'form-message error'; return; }
-    box.innerHTML = `<b>Current status: ${esc(statusLabel(order.status))}</b><br>${mealLabel(order.meal)} · ${esc(order.portion)} tiffin × ${Number(order.quantity)} · ${money(order.total_price)}<br>Delivery target: ${order.meal === 'lunch' ? '12:00 PM' : '8:00 PM'}`;
-    box.className = 'form-message';
-  });
+  $('#successClose').addEventListener('click', () => $('#orderSuccessDialog').close());
 
   const dlg = $('#adminDialog'); $('#adminOpen').onclick = () => { dlg.showModal(); checkSession(); };
   const errorText = (el, text) => { el.textContent = text; el.className = 'form-message error'; };
