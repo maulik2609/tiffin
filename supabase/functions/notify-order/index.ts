@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
     const params = [
       String(order.customer_name), shortRef, statusKey.replaceAll("_", " "), mealLabel(order.meal),
       portionLabel(order.portion, Number(order.quantity)), String(order.total_price),
-      order.meal === "lunch" ? "12:00 PM" : "8:00 PM", String(order.tracking_token),
+      order.meal === "lunch" ? "12:00 PM" : "8:00 PM", String(order.tracking_token).slice(0, 12).toUpperCase(),
     ].map((text) => ({ type: "text", text }));
     const send = async (to: string) => {
       const response = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {

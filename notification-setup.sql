@@ -86,6 +86,33 @@ $$;
 revoke all on function public.get_order_status_by_reference(uuid,text) from public;
 grant execute on function public.get_order_status_by_reference(uuid,text) to anon, authenticated;
 
+-- Short 12-character order code + the order phone. Works with both the
+-- tracking token (new orders) and the UUID prefix (orders saved by the old RPC).
+create or replace function public.get_order_status_by_code(p_code text, p_phone text)
+returns table(status text, meal text, portion text, quantity integer, total_price integer)
+language plpgsql stable security definer set search_path=public as $$
+declare short_code text; phone_digits text; match_count integer;
+begin
+  short_code := lower(regexp_replace(coalesce(p_code,''),'[^a-fA-F0-9]','','g'));
+  phone_digits := regexp_replace(coalesce(p_phone,''),'[^0-9]','','g');
+  if length(short_code) <> 12 or length(phone_digits) < 10 then return; end if;
+  select count(*) into match_count
+    from public.orders as o
+    where regexp_replace(o.phone,'[^0-9]','','g')=phone_digits
+      and (left(lower(o.tracking_token),12)=short_code
+        or left(lower(replace(o.id::text,'-','')),12)=short_code);
+  if match_count <> 1 then return; end if;
+  return query
+    select o.status,o.meal,o.portion,o.quantity,o.total_price
+    from public.orders as o
+    where regexp_replace(o.phone,'[^0-9]','','g')=phone_digits
+      and (left(lower(o.tracking_token),12)=short_code
+        or left(lower(replace(o.id::text,'-','')),12)=short_code)
+    limit 1;
+end $$;
+revoke all on function public.get_order_status_by_code(text,text) from public;
+grant execute on function public.get_order_status_by_code(text,text) to anon, authenticated;
+
 grant usage on schema public to anon, authenticated;
 grant select on public.daily_menus, public.service_settings to anon, authenticated;
 grant insert, update on public.daily_menus, public.service_settings to authenticated;
