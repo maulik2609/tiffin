@@ -153,8 +153,11 @@
                 if (retryReason) throw new Error(retryReason);
                 feedback.textContent = 'Status saved and WhatsApp update sent.'; feedback.className = 'notify-feedback sent';
               } catch (retryError) {
+                const retryMessage = retryError?.name === 'FunctionsFetchError' || String(retryError?.message || '').includes('Failed to send a request to the Edge Function')
+                  ? 'Supabase cannot reach notify-order. Deploy the function to the same Supabase project used by this website, then refresh.'
+                  : String(retryError?.message || retryError);
                 feedback.className = 'notify-feedback failed';
-                feedback.replaceChildren(document.createTextNode(`WhatsApp retry failed: ${String(retryError?.message || retryError).slice(0,300)} `));
+                feedback.replaceChildren(document.createTextNode(`WhatsApp retry failed: ${retryMessage.slice(0,300)} `));
                 retry.disabled = false; retry.textContent = 'Retry WhatsApp'; feedback.append(retry);
               }
             };
@@ -162,7 +165,10 @@
           }
           else { feedback.textContent = 'Status saved and WhatsApp update sent.'; feedback.className = 'notify-feedback sent'; }
         } catch (err) {
-          feedback.textContent = `Status saved, but WhatsApp failed: ${String(err?.message || err).slice(0,180)}`;
+          const message = err?.name === 'FunctionsFetchError' || String(err?.message || '').includes('Failed to send a request to the Edge Function')
+            ? 'Supabase cannot reach notify-order. Deploy the function to the same Supabase project used by this website, then refresh.'
+            : String(err?.message || err);
+          feedback.textContent = `Status saved, but WhatsApp failed: ${message.slice(0,300)}`;
           feedback.className = 'notify-feedback failed';
         }
       });
