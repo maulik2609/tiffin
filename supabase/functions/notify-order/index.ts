@@ -62,8 +62,16 @@ Deno.serve(async (req) => {
     const statusKey = String(order.status || "pending");
     const eventKey = event === "new_order" ? `new:${order.id}` : `status:${order.id}:${statusKey}`;
     const { error: claimError } = await admin.from("notification_events").insert({ event_key: eventKey, order_id: order.id, outcome: "sending" });
-    if (claimError?.code === "23505") return respond({ ok: true, duplicate: true });
-    if (claimError) return respond({ error: "Could not record notification attempt" }, 500);
+    if (claimError?.code === "23505") {
+      const { data: previous, error: previousError } = await admin.from("notification_events").select("outcome").eq("event_key", eventKey).maybeSingle();
+      if (previousError) return respond({ error: "Could not check the previous notification attempt" }, 500);
+      if (previous?.outcome !== "failed") return respond({ ok: true, duplicate: true });
+      const { data: retry, error: retryError } = await admin.from("notification_events").update({ outcome: "sending", error_message: null }).eq("event_key", eventKey).eq("outcome", "failed").select("event_key").maybeSingle();
+      if (retryError) return respond({ error: "Could not retry the failed notification" }, 500);
+      if (!retry) return respond({ ok: true, duplicate: true });
+    } else if (claimError) {
+      return respond({ error: "Could not record notification attempt" }, 500);
+    }
 
     const accessToken = env("WHATSAPP_ACCESS_TOKEN");
     const phoneNumberId = env("WHATSAPP_PHONE_NUMBER_ID");
