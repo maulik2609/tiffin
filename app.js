@@ -130,7 +130,7 @@
     box.className = 'form-message hidden';
     if (!configured) { box.textContent = 'Order tracking is not connected yet.'; box.className = 'form-message error'; return; }
     let result;
-    if (/^[a-f0-9]{48}$/.test(token)) {
+    if (/^(?:[a-f0-9]{32}|[a-f0-9]{48})$/.test(token)) {
       result = await db.rpc('get_order_status',{p_tracking_token:token});
     } else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token)) {
       if (!referencePhone) { box.textContent = 'Enter the 10-digit phone number used for this order too.'; box.className = 'form-message error'; return; }

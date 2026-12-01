@@ -5,7 +5,7 @@ create extension if not exists pgcrypto;
 alter table public.orders add column if not exists tracking_token text;
 alter table public.orders add column if not exists customer_whatsapp_opt_in boolean not null default false;
 alter table public.orders add column if not exists whatsapp_opted_in_at timestamptz;
-update public.orders set tracking_token=encode(gen_random_bytes(24),'hex') where tracking_token is null;
+update public.orders set tracking_token=replace(gen_random_uuid()::text,'-','') where tracking_token is null;
 alter table public.orders alter column tracking_token set not null;
 create unique index if not exists orders_tracking_token_uidx on public.orders(tracking_token);
 
@@ -52,7 +52,9 @@ begin
   select cfg.daily_capacity - coalesce(sum(o.quantity),0) into remaining
     from public.orders as o where o.order_date=today_local and o.status <> 'cancelled';
   if remaining < p_quantity then raise exception 'CAPACITY'; end if;
-  new_token := encode(gen_random_bytes(24),'hex');
+  -- gen_random_uuid() is available in Supabase's pg_catalog search path;
+  -- remove separators to keep a compact, cryptographically random token.
+  new_token := replace(gen_random_uuid()::text,'-','');
   insert into public.orders(order_date,customer_name,phone,delivery_address,area,meal,portion,quantity,unit_price,total_price,tracking_token,customer_whatsapp_opt_in,whatsapp_opted_in_at)
     values(today_local,trim(p_customer_name),trim(p_phone),trim(p_delivery_address),trim(p_area),p_meal,p_portion,p_quantity,price,price*p_quantity,new_token,true,now())
     returning id into new_id;

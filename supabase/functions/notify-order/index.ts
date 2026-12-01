@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
 
     if (event === "new_order") {
       const token = String(body?.tracking_token || "");
-      if (!/^[a-f0-9]{48}$/.test(token)) return respond({ error: "Invalid tracking code" }, 400);
+      if (!/^(?:[a-f0-9]{32}|[a-f0-9]{48})$/.test(token)) return respond({ error: "Invalid tracking code" }, 400);
       const { data, error } = await admin.from("orders").select("*").eq("tracking_token", token).maybeSingle();
       if (error || !data) return respond({ error: "Order not found" }, 404);
       order = data;
