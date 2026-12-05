@@ -14,3 +14,4 @@
 @media(max-width:650px){small{font-size:12px!important}label,legend,.eyebrow,.trust-inner,.date-pill,.meal-badge,.photo-tag,.meal-included,.menu-items,.label-hint,.window-status,.fine-print,.form-terms,.secure-mark,.footer-inner>span,.admin-link,.admin-help,.email-link,.steps p{font-size:11px!important}}
 @media(max-width:650px){#menu .meal-card h3{font-size:22px!important}#menu .meal-card>p,#menu .menu-items,#menu .meal-included{font-size:12px!important;line-height:1.65!important}}
 @media(max-width:650px){#menu .menu-items span{font-size:14px!important;line-height:1.5!important}#menu .menu-items{row-gap:12px!important}}
+@media(max-width:650px){.footer-inner .admin-link{grid-column:1/-1;justify-self:center;margin:0 auto;font-size:13px!important}}
