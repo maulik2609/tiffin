@@ -40,6 +40,7 @@ create table if not exists public.orders (
   unit_price integer not null,
   total_price integer not null,
   status text not null default 'pending' check (status in ('pending','confirmed','preparing','out_for_delivery','delivered','cancelled')),
+  owner_archived boolean not null default false,
   created_at timestamptz not null default now()
 );
 create index if not exists orders_date_status_idx on public.orders(order_date,status);

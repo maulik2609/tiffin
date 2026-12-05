@@ -16,6 +16,7 @@ Food photos are loaded from Unsplash and Google Fonts are loaded from Google Fon
 4. In Project Settings → API, copy the Project URL and public `anon` key into `config.js`. Never use the `service_role` key in browser code.
 5. Create a public Storage bucket called `menu-images` and add upload, update, and delete policies for authenticated owners. Then upload menu photos and paste their public URLs into the menu editor.
 6. Set menu, prices, registration windows, capacity and availability in the owner dashboard.
+7. For an existing project, run `order-review-setup.sql` in SQL Editor after the base schema and notification migration. It adds the reversible owner-only reviewed-order flag.
 
 ## Order tracking and WhatsApp notifications
 
@@ -33,6 +34,8 @@ To turn sending on:
 WhatsApp messages are sent using the approved template because a web order does not by itself open a WhatsApp support conversation. Meta requires business-initiated messages to use templates, and businesses should message only people who have opted in. See [Meta's WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/) and [Supabase Edge Functions](https://supabase.com/docs/guides/functions).
 
 The `place_tiffin_order` database function validates the Gotri service area, meal window, availability and remaining capacity before inserting an order. Customer names, phone numbers and addresses have no public read policy; signed-in users only get owner access if their trusted `app_metadata.role` is `owner`. Capacity counts individual tiffins (quantity), excluding cancelled orders. Times use Asia/Kolkata.
+
+In the owner dashboard, each active order has a close button to archive it from the active list after review. The `Closed orders` button shows archived orders, and each can be reopened. Closing an order never deletes it or changes its customer-facing status. Existing Supabase projects must run `order-review-setup.sql` before using this control.
 
 The default windows are examples: lunch 7:00–10:30 AM and dinner 2:00–6:30 PM. The owner can adjust them in the dashboard. Delivery targets are 12:00 PM and 8:00 PM.
 
