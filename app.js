@@ -4,7 +4,6 @@
   const config = window.MAITRI_CONFIG || {};
   const configured = !!(config.supabaseUrl && config.supabaseAnonKey && window.supabase);
   const db = configured ? window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey) : null;
-  let showArchivedOrders = false;
   const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
   const indiaPhone = (value) => { const digits = String(value || '').replace(/\D/g, ''); if (digits.length === 10) return `+91${digits}`; if (digits.length === 12 && digits.startsWith('91')) return `+${digits}`; return ''; };
   const statusLabel = (value) => ({pending:'Pending confirmation',confirmed:'Confirmed',preparing:'Being prepared',out_for_delivery:'Out for delivery',delivered:'Delivered',cancelled:'Cancelled'}[value] || value);
@@ -125,19 +124,14 @@
       const {data, error} = await db.from('orders').select('*').eq('order_date', date).order('created_at', {ascending:false});
       if (error) throw error;
       const records = data || [];
-      const closedCount = records.filter(o => o.owner_archived).length;
-      const closedToggle = $('#toggleArchivedOrders');
-      closedToggle.textContent = showArchivedOrders ? 'Show active orders' : `Closed orders (${closedCount})`;
-      closedToggle.disabled = !showArchivedOrders && closedCount === 0;
-      const visibleRecords = records.filter(o => !!o.owner_archived === showArchivedOrders);
-      if (!visibleRecords.length) { box.textContent = showArchivedOrders ? 'No closed orders today.' : records.length ? 'No active orders today.' : 'No orders yet today.'; return; }
-      box.innerHTML = visibleRecords.map(o => `<div class="order-row"><div><b>${esc(o.customer_name)} · ${mealLabel(o.meal)}</b><small>${esc(o.phone)} · ${esc(o.portion)} tiffin × ${o.quantity} · ${money(o.total_price)}<br>${esc(o.delivery_address)} · ${esc(o.area)}<br><span class="status-pill">${esc(statusLabel(o.status))}</span></small><small class="notify-feedback" aria-live="polite"></small></div><div class="order-controls"><select data-order="${esc(o.id)}" aria-label="Update order status"><option value="pending" ${o.status==='pending'?'selected':''}>Pending</option><option value="confirmed" ${o.status==='confirmed'?'selected':''}>Confirmed</option><option value="preparing" ${o.status==='preparing'?'selected':''}>Preparing</option><option value="out_for_delivery" ${o.status==='out_for_delivery'?'selected':''}>Out for delivery</option><option value="delivered" ${o.status==='delivered'?'selected':''}>Delivered</option><option value="cancelled" ${o.status==='cancelled'?'selected':''}>Cancelled</option></select><button class="order-archive-toggle" type="button" data-order="${esc(o.id)}" data-archived="${!!o.owner_archived}" aria-label="${o.owner_archived?'Reopen':'Close'} ${esc(o.customer_name)}'s order" title="${o.owner_archived?'Reopen order':'Close order'}">${o.owner_archived?'↶':'×'}</button></div></div>`).join('');
+      const activeRecords = records.filter(o => !o.owner_archived);
+      if (!activeRecords.length) { box.textContent = records.length ? 'No active orders today.' : 'No orders yet today.'; return; }
+      box.innerHTML = activeRecords.map(o => `<div class="order-row"><div><b>${esc(o.customer_name)} · ${mealLabel(o.meal)}</b><small>${esc(o.phone)} · ${esc(o.portion)} tiffin × ${o.quantity} · ${money(o.total_price)}<br>${esc(o.delivery_address)} · ${esc(o.area)}<br><span class="status-pill">${esc(statusLabel(o.status))}</span></small><small class="notify-feedback" aria-live="polite"></small></div><div class="order-controls"><select data-order="${esc(o.id)}" aria-label="Update order status"><option value="pending" ${o.status==='pending'?'selected':''}>Pending</option><option value="confirmed" ${o.status==='confirmed'?'selected':''}>Confirmed</option><option value="preparing" ${o.status==='preparing'?'selected':''}>Preparing</option><option value="out_for_delivery" ${o.status==='out_for_delivery'?'selected':''}>Out for delivery</option><option value="delivered" ${o.status==='delivered'?'selected':''}>Delivered</option><option value="cancelled" ${o.status==='cancelled'?'selected':''}>Cancelled</option></select><button class="order-archive-toggle" type="button" data-order="${esc(o.id)}" aria-label="Close ${esc(o.customer_name)}'s order" title="Close order">×</button></div></div>`).join('');
       box.querySelectorAll('.order-archive-toggle').forEach(btn => btn.onclick = async () => {
         const row = btn.closest('.order-row'), feedback = row.querySelector('.notify-feedback');
-        const wasArchived = btn.dataset.archived === 'true';
         btn.disabled = true;
-        const {error: archiveError} = await db.from('orders').update({owner_archived:!wasArchived}).eq('id', btn.dataset.order);
-        if (archiveError) { btn.disabled = false; feedback.textContent = `Could not ${wasArchived?'reopen':'close'} order: ${archiveError.message}`; feedback.className = 'notify-feedback failed'; return; }
+        const {error: archiveError} = await db.from('orders').update({owner_archived:true}).eq('id', btn.dataset.order);
+        if (archiveError) { btn.disabled = false; feedback.textContent = `Could not close order: ${archiveError.message}`; feedback.className = 'notify-feedback failed'; return; }
         await Promise.all([loadOrders(), loadAdminData()]);
       });
       box.querySelectorAll('select').forEach(sel => sel.onchange = async () => {
@@ -191,7 +185,6 @@
       });
     } catch (err) { box.textContent = err.message; }
   }
-  $('#toggleArchivedOrders').onclick=()=>{showArchivedOrders=!showArchivedOrders;loadOrders();};
   $('#refreshOrders').onclick=loadOrders;
   $$('.admin-tabs button,.tab-jump').forEach(b=>b.onclick=()=>{const tab=b.dataset.tab;$$('.admin-tabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));$$('.admin-tab').forEach(x=>x.classList.toggle('hidden',x.id!==tab));if(tab==='ordersView')loadOrders();});
 })();
