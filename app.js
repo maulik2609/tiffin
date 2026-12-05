@@ -103,13 +103,14 @@
   async function showPanel() { $('#adminLogin').classList.add('hidden'); $('#adminPanel').classList.remove('hidden'); await Promise.all([loadAdminData(),loadOrders()]); }
   async function loadAdminData() {
     const date = new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
-    const [m,s,remaining] = await Promise.all([db.from('daily_menus').select('*').eq('menu_date',date).maybeSingle(),db.from('service_settings').select('*').eq('id',1).maybeSingle(),db.rpc('get_remaining_capacity')]);
+    const [m,s,remaining,todayOrders] = await Promise.all([db.from('daily_menus').select('*').eq('menu_date',date).maybeSingle(),db.from('service_settings').select('*').eq('id',1).maybeSingle(),db.rpc('get_remaining_capacity'),db.from('orders').select('id,status,owner_archived').eq('order_date',date)]);
     if (m.data) menu = m.data; if (s.data) settings = {...settings,...s.data};
     if (remaining.data !== null && !remaining.error) settings.used_capacity = Math.max(0,Number(settings.daily_capacity||0)-Number(remaining.data));
     $('#unavailableToggle').checked=!!settings.unavailable_today; $('#acceptToggle').checked=!!settings.accepting_orders;
     $('#editTitle').value=menu.title||'';$('#editDescription').value=menu.description||'';$('#editItems').value=(menu.items||[]).join('\n');$('#editImage').value=menu.image_url||'';$('#editHalf').value=menu.half_price||70;$('#editFull').value=menu.full_price||100;
     ['lunch','dinner'].forEach(x=>{$(`#${x}Open`).checked=!!settings[`${x}_open`];$(`#${x}Start`).value=settings[`${x}_start`]||'';$(`#${x}End`).value=settings[`${x}_end`]||'';});$('#capacity').value=settings.daily_capacity||40;
-    $('#stats').innerHTML=`<div class="stat-card"><small>ORDERS TODAY</small><b>${settings.used_capacity||0}</b></div><div class="stat-card"><small>REMAINING CAPACITY</small><b>${Math.max(0,(settings.daily_capacity||0)-(settings.used_capacity||0))}</b></div><div class="stat-card"><small>DAILY CAPACITY</small><b>${settings.daily_capacity||0}</b></div>`;
+    const activeOrderCount = todayOrders.error ? Number(settings.used_capacity||0) : (todayOrders.data||[]).filter(o => !o.owner_archived && o.status !== 'cancelled').length;
+    $('#stats').innerHTML=`<div class="stat-card"><small>ORDERS TODAY</small><b>${activeOrderCount}</b></div><div class="stat-card"><small>REMAINING CAPACITY</small><b>${Math.max(0,(settings.daily_capacity||0)-(settings.used_capacity||0))}</b></div><div class="stat-card"><small>DAILY CAPACITY</small><b>${settings.daily_capacity||0}</b></div>`;
     render();
   }
   async function saveRow(table, row, conflict, el) { const box=$(el); box.className='form-message hidden'; try { await owner(); const {error}=await db.from(table).upsert(row,{onConflict:conflict}); if(error) throw error; box.textContent='Saved successfully.';box.className='form-message'; await loadAdminData();syncPublic(); } catch(e) { errorText(box,e.message); } }
@@ -137,7 +138,7 @@
         btn.disabled = true;
         const {error: archiveError} = await db.from('orders').update({owner_archived:!wasArchived}).eq('id', btn.dataset.order);
         if (archiveError) { btn.disabled = false; feedback.textContent = `Could not ${wasArchived?'reopen':'close'} order: ${archiveError.message}`; feedback.className = 'notify-feedback failed'; return; }
-        await loadOrders();
+        await Promise.all([loadOrders(), loadAdminData()]);
       });
       box.querySelectorAll('select').forEach(sel => sel.onchange = async () => {
         const row = sel.closest('.order-row'), feedback = row.querySelector('.notify-feedback'), pill = row.querySelector('.status-pill');
@@ -146,6 +147,8 @@
         sel.disabled = false;
         if (updateError) { feedback.textContent = `Could not save status: ${updateError.message}`; feedback.className = 'notify-feedback failed'; return; }
         pill.textContent = statusLabel(sel.value);
+        const previousStatus = records.find(o => o.id === sel.dataset.order)?.status;
+        if (previousStatus === 'cancelled' || sel.value === 'cancelled') await loadAdminData();
         if (!records.find(o => o.id === sel.dataset.order)?.customer_whatsapp_opt_in) {
           feedback.textContent = 'Status saved. This customer has not opted in to WhatsApp updates.';
           feedback.className = 'notify-feedback';
