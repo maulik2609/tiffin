@@ -7,6 +7,7 @@
   const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
   const indiaPhone = (value) => { const digits = String(value || '').replace(/\D/g, ''); if (digits.length === 10) return `+91${digits}`; if (digits.length === 12 && digits.startsWith('91')) return `+${digits}`; return ''; };
   const statusLabel = (value) => ({pending:'Pending confirmation',confirmed:'Confirmed',preparing:'Being prepared',out_for_delivery:'Out for delivery',delivered:'Delivered',cancelled:'Cancelled'}[value] || value);
+  const monthlyReportExclusions = {'2026-12':['prince kumar chaudhari','maulik patel']};
   const today = new Date();
   const monthParts = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Kolkata', year:'numeric', month:'2-digit'}).formatToParts(today);
   $('#monthlyMonth').value = `${monthParts.find(x => x.type==='year').value}-${monthParts.find(x => x.type==='month').value}`;
@@ -194,6 +195,7 @@
       await owner();
       const selectedMonth = $('#monthlyMonth').value;
       if (!/^\d{4}-\d{2}$/.test(selectedMonth)) throw new Error('Choose a valid month.');
+      const excludedNames = new Set(monthlyReportExclusions[selectedMonth] || []);
       const [year, month] = selectedMonth.split('-').map(Number);
       const startDate = `${selectedMonth}-01`;
       const endDate = new Date(Date.UTC(year, month, 1)).toISOString().slice(0,10);
@@ -206,6 +208,8 @@
       }
       const customers = new Map();
       for (const order of orders) {
+        const normalizedName = String(order.customer_name||'').trim().replace(/\s+/g,' ').toLowerCase();
+        if (excludedNames.has(normalizedName)) continue;
         const digits = String(order.phone||'').replace(/\D/g,'');
         const phoneKey = digits.length===12 && digits.startsWith('91') ? digits.slice(2) : digits;
         const key = phoneKey || String(order.customer_name||'').trim().toLowerCase();
@@ -218,7 +222,7 @@
       const rows = [...customers.values()].sort((a,b)=>b.total-a.total || a.name.localeCompare(b.name));
       const grandTotal = rows.reduce((sum,customer)=>sum+customer.total,0);
       const monthLabel = new Intl.DateTimeFormat('en-IN',{month:'long',year:'numeric',timeZone:'Asia/Kolkata'}).format(new Date(`${selectedMonth}-01T12:00:00+05:30`));
-      summary.innerHTML = `<div class="stats-grid monthly-tiffin-stats"><div class="stat-card"><small>TIFFINS IN ${esc(monthLabel.toUpperCase())}</small><b>${grandTotal}</b></div><div class="stat-card"><small>CUSTOMERS</small><b>${rows.length}</b></div></div>`;
+      summary.innerHTML = `<div class="stats-grid monthly-tiffin-stats"><div class="stat-card"><small>TIFFINS IN ${esc(monthLabel.toUpperCase())}</small><b>${grandTotal}</b></div><div class="stat-card"><small>CUSTOMERS</small><b>${rows.length}</b></div></div>${excludedNames.size?`<p class="monthly-exclusion-note">This month’s tally excludes Prince Kumar Chaudhari and Maulik Patel, as requested.</p>`:''}`;
       if (!rows.length) { list.textContent = 'No non-cancelled tiffins found for this month.'; return; }
       list.innerHTML = rows.map(customer=>`<div class="monthly-tiffin-row"><div><b>${esc(customer.name)}</b><small>${esc(customer.phone)} · ${customer.orderCount} ${customer.orderCount===1?'order':'orders'}</small></div><div class="monthly-tiffin-total"><b>${customer.total} ${customer.total===1?'tiffin':'tiffins'}</b><small>Half ${customer.half} · Full ${customer.full}</small></div></div>`).join('');
     } catch (err) { list.textContent = err.message || 'Could not load monthly tiffins.'; }
