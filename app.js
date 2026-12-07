@@ -8,6 +8,8 @@
   const indiaPhone = (value) => { const digits = String(value || '').replace(/\D/g, ''); if (digits.length === 10) return `+91${digits}`; if (digits.length === 12 && digits.startsWith('91')) return `+${digits}`; return ''; };
   const statusLabel = (value) => ({pending:'Pending confirmation',confirmed:'Confirmed',preparing:'Being prepared',out_for_delivery:'Out for delivery',delivered:'Delivered',cancelled:'Cancelled'}[value] || value);
   const today = new Date();
+  const monthParts = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Kolkata', year:'numeric', month:'2-digit'}).formatToParts(today);
+  $('#monthlyMonth').value = `${monthParts.find(x => x.type==='year').value}-${monthParts.find(x => x.type==='month').value}`;
   $('#todayDate').textContent = today.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
   $('#year').textContent = today.getFullYear();
   if (config.whatsappNumber) $('#whatsappLink').href = `https://wa.me/${config.whatsappNumber}?text=${encodeURIComponent("Hi Maitri Tiffin Service, I have a question about today's menu.")}`;
@@ -185,6 +187,44 @@
       });
     } catch (err) { box.textContent = err.message; }
   }
+  async function loadMonthlyTiffins() {
+    const list = $('#monthlyTiffinList'), summary = $('#monthlyTiffinSummary');
+    list.textContent = 'Loading monthly totals…'; summary.replaceChildren();
+    try {
+      await owner();
+      const selectedMonth = $('#monthlyMonth').value;
+      if (!/^\d{4}-\d{2}$/.test(selectedMonth)) throw new Error('Choose a valid month.');
+      const [year, month] = selectedMonth.split('-').map(Number);
+      const startDate = `${selectedMonth}-01`;
+      const endDate = new Date(Date.UTC(year, month, 1)).toISOString().slice(0,10);
+      const orders = [];
+      for (let offset=0; ; offset+=500) {
+        const {data, error} = await db.from('orders').select('customer_name,phone,portion,quantity,status,created_at').gte('order_date',startDate).lt('order_date',endDate).neq('status','cancelled').order('created_at',{ascending:true}).range(offset,offset+499);
+        if (error) throw error;
+        orders.push(...(data||[]));
+        if (!data || data.length < 500) break;
+      }
+      const customers = new Map();
+      for (const order of orders) {
+        const digits = String(order.phone||'').replace(/\D/g,'');
+        const phoneKey = digits.length===12 && digits.startsWith('91') ? digits.slice(2) : digits;
+        const key = phoneKey || String(order.customer_name||'').trim().toLowerCase();
+        if (!customers.has(key)) customers.set(key,{name:order.customer_name||'Customer',phone:order.phone||'',total:0,half:0,full:0,orderCount:0});
+        const customer = customers.get(key), quantity = Number(order.quantity||0);
+        customer.total += quantity; customer.orderCount += 1;
+        if (order.portion==='half') customer.half += quantity;
+        if (order.portion==='full') customer.full += quantity;
+      }
+      const rows = [...customers.values()].sort((a,b)=>b.total-a.total || a.name.localeCompare(b.name));
+      const grandTotal = rows.reduce((sum,customer)=>sum+customer.total,0);
+      const monthLabel = new Intl.DateTimeFormat('en-IN',{month:'long',year:'numeric',timeZone:'Asia/Kolkata'}).format(new Date(`${selectedMonth}-01T12:00:00+05:30`));
+      summary.innerHTML = `<div class="stats-grid monthly-tiffin-stats"><div class="stat-card"><small>TIFFINS IN ${esc(monthLabel.toUpperCase())}</small><b>${grandTotal}</b></div><div class="stat-card"><small>CUSTOMERS</small><b>${rows.length}</b></div></div>`;
+      if (!rows.length) { list.textContent = 'No non-cancelled tiffins found for this month.'; return; }
+      list.innerHTML = rows.map(customer=>`<div class="monthly-tiffin-row"><div><b>${esc(customer.name)}</b><small>${esc(customer.phone)} · ${customer.orderCount} ${customer.orderCount===1?'order':'orders'}</small></div><div class="monthly-tiffin-total"><b>${customer.total} ${customer.total===1?'tiffin':'tiffins'}</b><small>Half ${customer.half} · Full ${customer.full}</small></div></div>`).join('');
+    } catch (err) { list.textContent = err.message || 'Could not load monthly tiffins.'; }
+  }
+  $('#monthlyMonth').onchange=loadMonthlyTiffins;
+  $('#refreshMonthlyTiffins').onclick=loadMonthlyTiffins;
   $('#refreshOrders').onclick=loadOrders;
-  $$('.admin-tabs button,.tab-jump').forEach(b=>b.onclick=()=>{const tab=b.dataset.tab;$$('.admin-tabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));$$('.admin-tab').forEach(x=>x.classList.toggle('hidden',x.id!==tab));if(tab==='ordersView')loadOrders();});
+  $$('.admin-tabs button,.tab-jump').forEach(b=>b.onclick=()=>{const tab=b.dataset.tab;$$('.admin-tabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));$$('.admin-tab').forEach(x=>x.classList.toggle('hidden',x.id!==tab));if(tab==='ordersView')loadOrders();if(tab==='monthlyView')loadMonthlyTiffins();});
 })();
