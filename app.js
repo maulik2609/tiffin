@@ -64,11 +64,13 @@
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) return fail('Please choose a quantity from 1 to 10.');
     const phone = indiaPhone(f.get('phone'));
     if (!phone) return fail('Please enter a valid 10-digit Indian mobile number.');
-    if (f.get('whatsapp_opt_in') !== 'on') return fail('Please agree to receive WhatsApp order updates.');
-    if (!/(gotri|gotri road|gmers|gotri hospital)/i.test(f.get('area'))) return fail('We currently deliver within 2 km of Gotri / GMERS Hospital, Vadodara. Please enter an area in this delivery zone.');
+    const deliveryAddress = f.get('address').trim();
+    const areaMatch = deliveryAddress.match(/gotri(?:\s+road|\s+hospital)?|gmers(?:\s+hospital)?/i);
+    if (!areaMatch) return fail('Please include Gotri or GMERS in your delivery address. Delivery is limited to within 2 km.');
+
     const btn = $('#submitBtn'); btn.disabled = true; btn.textContent = 'Placing your order…';
-    const payload = { customer_name: f.get('name').trim(), phone, delivery_address: f.get('address').trim(), area: f.get('area').trim(), meal, portion, quantity };
-    let { data, error } = await db.rpc('place_tiffin_order', { p_customer_name: payload.customer_name, p_phone: payload.phone, p_delivery_address: payload.delivery_address, p_area: payload.area, p_meal: payload.meal, p_portion: payload.portion, p_quantity: payload.quantity, p_whatsapp_opt_in: true });
+    const payload = { customer_name: f.get('name').trim(), phone, delivery_address: deliveryAddress, area: areaMatch[0], meal, portion, quantity };
+    let { data, error } = await db.rpc('place_tiffin_order', { p_customer_name: payload.customer_name, p_phone: payload.phone, p_delivery_address: payload.delivery_address, p_area: payload.area, p_meal: payload.meal, p_portion: payload.portion, p_quantity: payload.quantity, p_whatsapp_opt_in: false });
     if (error) {
       const detail = `${error.code || ''} ${error.message || ''}`.toLowerCase();
       const oldRpcLikely = detail.includes('pgrst202') || detail.includes('p_whatsapp_opt_in') || (detail.includes('place_tiffin_order') && detail.includes('schema cache'));
@@ -81,7 +83,7 @@
     if (error) {
       const detail = `${error.code || ''} ${error.message || ''}`;
       const low = detail.toLowerCase();
-      return fail(error.message.includes('CAPACITY') ? 'Sorry, today’s order capacity has been reached.' : error.message.includes('CLOSED') ? 'Registrations for this meal are closed. Please try the other meal or contact us.' : error.message.includes('UNAVAILABLE') ? 'Tiffins are not available today.' : error.message.includes('OUTSIDE_SERVICE_AREA') ? 'We deliver only within 2 km of Gotri / GMERS Hospital.' : error.message.includes('MENU_NOT_SET') ? 'Today’s menu is not saved yet. Please contact us.' : error.message.includes('WHATSAPP_OPT_IN_REQUIRED') ? 'Please agree to WhatsApp updates to place this order.' : low.includes('pgrst202') || low.includes('place_tiffin_order') || low.includes('p_whatsapp_opt_in') ? 'Supabase order setup is out of date. Run notification-setup.sql in Supabase SQL Editor, then refresh this page.' : low.includes('permission denied') || low.includes('42501') ? 'Supabase is missing a database permission. Run the grants listed in the setup instructions.' : `Order was not saved: ${error.message}`);
+      return fail(error.message.includes('CAPACITY') ? 'Sorry, today’s order capacity has been reached.' : error.message.includes('CLOSED') ? 'Registrations for this meal are closed. Please try the other meal or contact us.' : error.message.includes('UNAVAILABLE') ? 'Tiffins are not available today.' : error.message.includes('OUTSIDE_SERVICE_AREA') ? 'We deliver only within 2 km of Gotri / GMERS Hospital.' : error.message.includes('MENU_NOT_SET') ? 'Today’s menu is not saved yet. Please contact us.' : error.message.includes('WHATSAPP_OPT_IN_REQUIRED') ? 'Supabase setup is outdated. Run the updated notification-setup.sql, then refresh.' : low.includes('pgrst202') || low.includes('place_tiffin_order') || low.includes('p_whatsapp_opt_in') ? 'Supabase order setup is out of date. Run notification-setup.sql in Supabase SQL Editor, then refresh this page.' : low.includes('permission denied') || low.includes('42501') ? 'Supabase is missing a database permission. Run the grants listed in the setup instructions.' : `Order was not saved: ${error.message}`);
     }
     const order = Array.isArray(data) ? data[0] : data;
     if (!order?.order_id && !order?.id) return fail('Supabase did not confirm the order was saved. Please check with Maitri before trying again.');
@@ -147,7 +149,7 @@
         const previousStatus = records.find(o => o.id === sel.dataset.order)?.status;
         if (previousStatus === 'cancelled' || sel.value === 'cancelled') await loadAdminData();
         if (!records.find(o => o.id === sel.dataset.order)?.customer_whatsapp_opt_in) {
-          feedback.textContent = 'Status saved. This customer has not opted in to WhatsApp updates.';
+          feedback.textContent = 'Status saved. Customer WhatsApp updates are off.';
           feedback.className = 'notify-feedback';
           return;
         }

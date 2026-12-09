@@ -35,7 +35,7 @@ begin
   if not found or cfg.unavailable_today then raise exception 'UNAVAILABLE'; end if;
   if not cfg.accepting_orders then raise exception 'CLOSED'; end if;
   if p_meal not in ('lunch','dinner') or p_portion not in ('half','full') or p_quantity not between 1 and 10 then raise exception 'INVALID_ORDER'; end if;
-  if p_whatsapp_opt_in is distinct from true then raise exception 'WHATSAPP_OPT_IN_REQUIRED'; end if;
+
   if p_customer_name is null or length(trim(p_customer_name)) not between 1 and 100
      or p_phone is null or length(trim(p_phone)) not between 10 and 18
      or p_delivery_address is null or length(trim(p_delivery_address)) not between 3 and 250
@@ -56,7 +56,7 @@ begin
   -- remove separators to keep a compact, cryptographically random token.
   new_token := replace(gen_random_uuid()::text,'-','');
   insert into public.orders(order_date,customer_name,phone,delivery_address,area,meal,portion,quantity,unit_price,total_price,tracking_token,customer_whatsapp_opt_in,whatsapp_opted_in_at)
-    values(today_local,trim(p_customer_name),trim(p_phone),trim(p_delivery_address),trim(p_area),p_meal,p_portion,p_quantity,price,price*p_quantity,new_token,true,now())
+    values(today_local,trim(p_customer_name),trim(p_phone),trim(p_delivery_address),trim(p_area),p_meal,p_portion,p_quantity,price,price*p_quantity,new_token,false,null)
     returning id into new_id;
   return query select new_id,'pending'::text,new_token;
 end $$;
