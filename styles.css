@@ -62,3 +62,4 @@
   .monthly-tiffin-total b{font-size:13px}
   .month-picker{max-width:none}
 }
+@media(max-width:650px){#orderForm .option-box small{font-size:9px!important;white-space:nowrap}}
