@@ -62,4 +62,4 @@
   .monthly-tiffin-total b{font-size:13px}
   .month-picker{max-width:none}
 }
-@media(max-width:650px){#orderForm .option-box{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:10px 7px}#orderForm .option-box b{font-size:10px;white-space:nowrap}#orderForm .option-box small{font-size:9px!important;white-space:nowrap;margin:0}#orderForm .delivery-prefix{display:none}}
+@media(max-width:650px){#orderForm .option-box{padding:10px 5px}#orderForm .option-box small{display:block;font-size:8px!important;line-height:1.35!important;white-space:nowrap;margin-top:4px;letter-spacing:-.15px}}
