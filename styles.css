@@ -71,3 +71,5 @@
 @media(max-width:650px){.topbar>a.btn{margin-left:auto;margin-right:7px;padding:9px 8px;font-size:9px;gap:6px}.topbar .install-app{margin:0 7px 0 0;padding:8px 7px;font-size:9px;gap:0}.install-help{right:12px}}
 .header-actions{display:flex;align-items:center;gap:8px}
 @media(max-width:650px){.topbar{height:auto;min-height:68px;padding:10px 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'brand toggle' 'actions actions';gap:8px 0;align-items:center}.topbar .brand{grid-area:brand;min-width:0}.topbar nav{top:100%}.topbar .menu-toggle{grid-area:toggle;justify-self:end}.topbar .header-actions{grid-area:actions;width:100%;gap:8px;justify-content:center}.topbar .header-actions>.btn{flex:0 1 140px;max-width:calc((100% - 8px)/2);min-width:0;height:36px;margin:0;padding:0 8px;font-size:12px;gap:7px;white-space:nowrap}html{scroll-padding-top:145px}}
+.topbar .header-actions>.btn{flex:0 0 140px;width:140px;height:40px;padding:0 10px;font-size:12px;justify-content:center}
+@media(max-width:650px){.topbar .header-actions>.btn{flex:0 1 140px;width:140px;height:36px;max-width:calc((100% - 8px)/2);padding:0 8px;font-size:12px;gap:7px}}
