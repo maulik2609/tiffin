@@ -63,3 +63,6 @@
   .month-picker{max-width:none}
 }
 @media(max-width:650px){#orderForm .option-box{padding:10px 5px}#orderForm .option-box small{display:block;font-size:8px!important;line-height:1.35!important;white-space:nowrap;margin-top:4px;letter-spacing:-.15px}}
+
+@media(max-width:650px){.hero-actions{flex-wrap:wrap}}
+.install-help{max-width:390px;margin:10px 0 0;color:#536050;font-size:11px;line-height:1.6}
