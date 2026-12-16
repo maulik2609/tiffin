@@ -98,7 +98,7 @@
   });
 
 
-  const dlg = $('#adminDialog'); $('#adminOpen').onclick = () => { dlg.showModal(); checkSession(); };
+  const dlg = $('#adminDialog'); const openAdmin = () => { dlg.showModal(); checkSession(); }; $('#adminOpen').onclick = openAdmin; $('#adminOpenNav').onclick = e => { e.preventDefault(); $('#nav').classList.remove('open'); openAdmin(); };
   const errorText = (el, text) => { el.textContent = text; el.className = 'form-message error'; };
   async function checkSession() { if (!db) return; const {data} = await db.auth.getSession(); if (data.session) showPanel(); }
   const owner = async () => { if (!db) throw Error('Supabase is not configured. Add the project URL and public anon key to config.js.'); const {data:{session}} = await db.auth.getSession(); if (!session) throw Error('Please sign in first.'); return session; };
