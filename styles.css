@@ -66,3 +66,6 @@
 
 @media(max-width:650px){.hero-actions{flex-wrap:wrap}}
 .install-help{max-width:390px;margin:10px 0 0;color:#536050;font-size:11px;line-height:1.6}
+.topbar .install-app{margin:0;padding:10px 12px;font-size:11px;white-space:nowrap}
+.install-help{position:absolute;top:calc(100% + 8px);right:max(calc((100vw - 1150px)/2),18px);z-index:8;max-width:min(320px,calc(100vw - 36px));margin:0;padding:11px 13px;background:var(--paper);border:1px solid var(--line);border-radius:4px;box-shadow:var(--shadow);color:var(--ink);font-size:11px;line-height:1.5}
+@media(max-width:650px){.topbar>a.btn{margin-left:auto;margin-right:7px;padding:9px 8px;font-size:9px;gap:6px}.topbar .install-app{margin:0 7px 0 0;padding:8px 7px;font-size:9px;gap:0}.install-help{right:12px}}
