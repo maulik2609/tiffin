@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "Maitri Tiffin Service",
+  "short_name": "Maitri Tiffin",
+  "description": "Homemade tiffins for Gotri and GMERS Hospital, Vadodara.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f3e9",
+  "theme_color": "#f7f3e9",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
